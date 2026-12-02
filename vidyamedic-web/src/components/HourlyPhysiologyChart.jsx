@@ -3,11 +3,11 @@ import { Activity } from 'lucide-react';
 import { numberOrNull } from '../utils/formatters';
 import { buildHourlySeries } from '../utils/hourlyPhysiology.js';
 
-export default function HourlyPhysiologyChart({ samples = [] }) {
+export default function HourlyPhysiologyChart({ samples = [], aggregateRange = false }) {
   const [field, setField] = useState('heart_rate_bpm');
   const series = useMemo(
-    () => buildHourlySeries(samples, field),
-    [samples, field],
+    () => buildHourlySeries(samples, field, new Date(), aggregateRange),
+    [samples, field, aggregateRange],
   );
   const values = series.points
     .map((point) => point.value)

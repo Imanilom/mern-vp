@@ -192,6 +192,49 @@ export const api = {
         .map((item) => item.reason),
     };
   },
+  async loadWearableHistory(fromDate, toDate) {
+    const parseLocalDate = (value, endOfDay = false) => {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+      if (!match) throw new Error('Tanggal riwayat tidak valid.');
+      const [, year, month, day] = match.slice(1).map(Number);
+      const date = new Date(
+        year,
+        month - 1,
+        day,
+        endOfDay ? 23 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 999 : 0,
+      );
+      if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+        throw new Error('Tanggal riwayat tidak valid.');
+      }
+      return date;
+    };
+    const rangeStart = parseLocalDate(fromDate);
+    const rangeEnd = parseLocalDate(toDate, true);
+    if (rangeStart > rangeEnd) {
+      throw new Error('Tanggal awal harus sama dengan atau sebelum tanggal akhir.');
+    }
+
+    const ranges = [];
+    let chunkStart = rangeStart;
+    const maxChunkMilliseconds = 30 * 24 * 60 * 60 * 1000;
+    while (chunkStart <= rangeEnd) {
+      const chunkEnd = new Date(Math.min(
+        chunkStart.getTime() + maxChunkMilliseconds - 1,
+        rangeEnd.getTime(),
+      ));
+      ranges.push({ from: chunkStart.toISOString(), to: chunkEnd.toISOString() });
+      chunkStart = new Date(chunkEnd.getTime() + 1);
+    }
+    const results = await Promise.all(ranges.map(({ from, to }) => request(
+      `/patient-app/wearable/history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&bucket_minutes=30`,
+    )));
+    return results
+      .flatMap((result) => result.data || [])
+      .sort((first, second) => new Date(first.recorded_at) - new Date(second.recorded_at));
+  },
   async updateProfile(data) {
     return request('/patient-app/profile', {
       method: 'PATCH',

@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import {
   Activity,
   AlertCircle,
   ArrowRight,
+  CalendarDays,
   CircleHelp,
   Clock3,
   Heart,
@@ -32,16 +34,41 @@ const wearableHistoryColumns = [
 
 export default function MonitoringPage({
   dashboard,
+  loadWearableHistory,
   loading,
   refresh,
   onNavigate,
 }) {
+  const getLocalDateValue = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const getDefaultRange = () => {
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(start.getDate() - 29);
+    return { from: getLocalDateValue(start), to: getLocalDateValue(end) };
+  };
+  const [initialRange] = useState(getDefaultRange);
+  const [draftRange, setDraftRange] = useState(initialRange);
+  const [appliedRange, setAppliedRange] = useState(initialRange);
+  const [rangeSamples, setRangeSamples] = useState(null);
+  const [rangeLoading, setRangeLoading] = useState(false);
+  const [rangeError, setRangeError] = useState('');
+  const today = getLocalDateValue(new Date());
+  const samples = rangeSamples || dashboard.history || [];
+  const historySamples = samples.filter((item) => {
+    const date = new Date(item.recorded_at);
+    if (Number.isNaN(date.getTime())) return false;
+    const recordedDate = getLocalDateValue(date);
+    return recordedDate >= appliedRange.from && recordedDate <= appliedRange.to;
+  });
   const overview = dashboard.overview?.overview || {};
-  const samples = dashboard.history || [];
-  const historicalSamples = samples
+  const historicalSamples = historySamples
     .filter((item) => !item.is_simulated)
     .sort((first, second) => new Date(second.recorded_at) - new Date(first.recorded_at))
-    .slice(0, 100);
   const latestRealSample = [...samples]
     .filter((item) => !item.is_simulated && Number.isFinite(new Date(item.recorded_at).getTime()))
     .sort((first, second) => new Date(second.recorded_at) - new Date(first.recorded_at))[0];
@@ -106,11 +133,45 @@ export default function MonitoringPage({
       ? 'Data baru diterima'
       : 'Data tersimpan · tidak live';
 
+  async function applyHistoryRange(event) {
+    event.preventDefault();
+    if (draftRange.from > draftRange.to) {
+      setRangeError('Tanggal awal harus sama dengan atau sebelum tanggal akhir.');
+      return;
+    }
+    setRangeLoading(true);
+    setRangeError('');
+    try {
+      const history = await loadWearableHistory(draftRange.from, draftRange.to);
+      setRangeSamples(history);
+      setAppliedRange(draftRange);
+    } catch (error) {
+      setRangeError(error.message || 'Riwayat wearable gagal dimuat.');
+    } finally {
+      setRangeLoading(false);
+    }
+  }
+
+  async function refreshMonitoring() {
+    await refresh();
+    if (!rangeSamples) return;
+    setRangeLoading(true);
+    setRangeError('');
+    try {
+      const history = await loadWearableHistory(appliedRange.from, appliedRange.to);
+      setRangeSamples(history);
+    } catch (error) {
+      setRangeError(error.message || 'Riwayat wearable gagal dimuat.');
+    } finally {
+      setRangeLoading(false);
+    }
+  }
+
   return (
     <>
       <SectionHeading
         action={
-          <button className="button button-light" disabled={loading} onClick={refresh}>
+          <button className="button button-light" disabled={loading || rangeLoading} onClick={refreshMonitoring}>
             {loading ? <LoaderCircle className="spin" size={16} /> : <RefreshCw size={16} />}
             Perbarui
           </button>
@@ -159,13 +220,50 @@ export default function MonitoringPage({
         />
       </div>
 
+      <form className="monitoring-history-filter" onSubmit={applyHistoryRange}>
+        <div>
+          <strong>Lihat rekaman berdasarkan tanggal</strong>
+          <span>Pilih rentang tanggal untuk grafik dan tabel riwayat wearable.</span>
+        </div>
+        <label>
+          Dari
+          <input
+            max={draftRange.to || today}
+            onChange={(event) => setDraftRange((current) => ({ ...current, from: event.target.value }))}
+            required
+            type="date"
+            value={draftRange.from}
+          />
+        </label>
+        <label>
+          Sampai
+          <input
+            min={draftRange.from}
+            max={today}
+            onChange={(event) => setDraftRange((current) => ({ ...current, to: event.target.value }))}
+            required
+            type="date"
+            value={draftRange.to}
+          />
+        </label>
+        <button className="button button-primary" disabled={rangeLoading || loading} type="submit">
+          {rangeLoading ? <LoaderCircle className="spin" size={16} /> : <CalendarDays size={16} />}
+          Tampilkan data
+        </button>
+      </form>
+      {rangeError && (
+        <div className="notice notice-warning monitoring-range-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{rangeError}</span>
+        </div>
+      )}
       <div className="content-grid monitoring-grid">
         <section className="panel chart-panel">
           <div className="panel-heading">
-            <div><h2>Live Signal Monitor</h2><p>24 jam · HR dan RMSSD dari rekaman aktual, bukan sinyal live</p></div>
+            <div><h2>Pola sinyal wearable</h2><p>HR dan RMSSD dari rekaman aktual · {appliedRange.from} — {appliedRange.to}</p></div>
             <span className="live-label"><i /> {syncStatus}</span>
           </div>
-          <HourlyPhysiologyChart samples={samples} />
+          <HourlyPhysiologyChart aggregateRange samples={historySamples} />
         </section>
         <section className="panel latest-panel">
           <div className="panel-heading">
@@ -239,14 +337,14 @@ export default function MonitoringPage({
       </section>
       <section className="panel historical-panel wearable-history-panel">
         <div className="panel-heading">
-          <div><h2>Riwayat wearable</h2><p>Rekaman 30 hari terakhir, dikelompokkan per 30 menit</p></div>
+          <div><h2>Riwayat wearable</h2><p>{appliedRange.from} — {appliedRange.to} · {historicalSamples.length} rekaman, dikelompokkan per 30 menit</p></div>
           <span className="panel-icon"><Clock3 size={18} /></span>
         </div>
         <DataTable
           columns={wearableHistoryColumns}
           rows={historicalSamples}
           rowKey={(row) => `${row.recorded_at}:${row.source}:${row.activity}`}
-          emptyMessage="Belum ada data wearable pada periode ini."
+          emptyMessage="Belum ada data wearable pada rentang tanggal ini."
         />
       </section>
       <div className="disclaimer">

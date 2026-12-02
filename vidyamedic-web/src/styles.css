@@ -102,6 +102,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .dashboard-no-followup svg { flex: 0 0 auto; }
 .monitoring-quality-panel { margin-top: 15px; }
 .monitoring-timeline { margin-top: 15px; }
+.monitoring-history-filter { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin: 15px 0; padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.monitoring-history-filter > div { display: grid; flex: 1 1 230px; gap: 4px; padding-bottom: 3px; }
+.monitoring-history-filter > div strong { color: var(--ink); font-size: 11px; }
+.monitoring-history-filter > div span { color: var(--muted); font-size: 9px; }
+.monitoring-history-filter label { display: grid; min-width: 150px; gap: 5px; color: var(--muted); font-size: 9px; font-weight: 700; }
+.monitoring-history-filter input { min-height: 38px; padding: 0 9px; color: var(--ink-soft); background: #fff; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.monitoring-range-error { margin: -5px 0 15px; }
 .profile-longitudinal-section { display: grid; gap: 13px; margin-top: 17px; }
 .profile-section-heading { padding: 0 2px; }
 .profile-section-heading h2 { margin: 0; color: var(--ink); font-family: Manrope, sans-serif; font-size: 15px; }

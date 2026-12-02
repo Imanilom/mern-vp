@@ -241,6 +241,7 @@ export default function App() {
       <MonitoringPage
         account={account}
         dashboard={dashboard}
+        loadWearableHistory={(from, to) => api.loadWearableHistory(from, to)}
         loading={loading}
         onNavigate={setActive}
         refresh={refresh}

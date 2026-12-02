@@ -8,7 +8,7 @@ function localDayKey(value) {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-export function buildHourlySeries(samples, field, now = new Date()) {
+export function buildHourlySeries(samples, field, now = new Date(), aggregateRange = false) {
   const realSamples = samples.filter((sample) => !sample.is_simulated);
   const todayKey = localDayKey(now);
   const todays = realSamples.filter(
@@ -22,7 +22,7 @@ export function buildHourlySeries(samples, field, now = new Date()) {
     }))
     .filter((item) => item.value != null);
 
-  const useToday = todayReadings.length > 0;
+  const useToday = !aggregateRange && todayReadings.length > 0;
   const source = useToday
     ? todayReadings
     : realSamples
